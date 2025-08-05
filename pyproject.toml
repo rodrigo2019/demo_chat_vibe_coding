@@ -29,15 +29,6 @@ dependencies = [
     "pydantic>=2.10.0",
 ]
 
-[project.optional-dependencies]
-dev = [
-    "pytest>=8.3.0",
-    "pytest-asyncio>=0.24.0",
-    "httpx>=0.28.0",
-    "black>=24.8.0",
-    "flake8>=7.1.0",
-    "mypy>=1.11.0",
-]
 
 [project.urls]
 Homepage = "https://github.com/rodrigo2019/demo_chat_vibe_coding"
