@@ -4,6 +4,8 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 import uvicorn
 from typing import List, Dict
+from datetime import datetime
+import uuid
 
 app = FastAPI(title="Chat App Demo", description="Um demo de chat usando FastAPI")
 
@@ -33,12 +35,16 @@ async def get_messages():
 @app.post("/messages")
 async def send_message(message: Message):
     """Rota 2: Endpoint para enviar mensagens"""
-    # Por enquanto, apenas adiciona a mensagem no "banco" em memória
-    chat_db["messages"].append({
+    # Criar mensagem com timestamp e ID único
+    new_message = {
+        "id": str(uuid.uuid4()),
         "user": message.user,
-        "content": message.content
-    })
-    return {"status": "success", "message": "Mensagem enviada"}
+        "content": message.content,
+        "timestamp": datetime.now().isoformat()
+    }
+    
+    chat_db["messages"].append(new_message)
+    return {"status": "success", "message": "Mensagem enviada", "id": new_message["id"]}
 
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=8000)

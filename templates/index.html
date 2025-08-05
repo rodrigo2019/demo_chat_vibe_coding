@@ -153,6 +153,20 @@
     <script>
         let currentUser = '';
         let messageCount = 0;
+        let lastMessageId = 0;
+        let pollingInterval = null;
+        let isPolling = false;
+
+        // Configuração da API
+        const API_CONFIG = {
+            baseURL: window.location.origin,
+            endpoints: {
+                messages: '/messages'
+            },
+            polling: {
+                interval: 500 // 0.5 segundos
+            }
+        };
 
         // Elementos DOM
         const nameModal = document.getElementById('nameModal');
@@ -230,46 +244,127 @@
                     chatInterface.classList.add('fade-in');
                     messageInput.focus();
                     
-                    // Simular mensagem de boas-vindas
-                    setTimeout(() => {
-                        addSystemMessage(`${username} entrou no chat!`);
-                        
-                        // Simular algumas mensagens automáticas
-                        setTimeout(() => {
-                            addMessage('ChatBot', 'Olá! Bem-vindo ao nosso chat demo! 👋', false);
-                        }, 1000);
-                        
-                        setTimeout(() => {
-                            addMessage('ChatBot', 'Este é apenas um exemplo de como as mensagens aparecem. Comece a digitar! 😊', false);
-                        }, 2500);
-                    }, 500);
+                    // Limpar mensagens de exemplo e carregar mensagens reais
+                    messagesContainer.innerHTML = '';
+                    
+                    // Simular mensagem de boas-vindas no backend
+                    sendSystemMessage(`${username} entrou no chat!`);
+                    
+                    // Iniciar polling para buscar mensagens
+                    startPolling();
                 }, 300);
             }
         }
 
-        function sendMessage() {
+        async function sendMessage() {
             const message = messageInput.value.trim();
-            if (message) {
-                addMessage(currentUser, message, true);
-                messageInput.value = '';
-                messageInput.style.height = 'auto';
-                charCount.textContent = '0/500';
+            if (message && currentUser) {
+                // Desabilitar botão temporariamente para evitar envios duplos
+                const originalText = sendBtn.innerHTML;
                 sendBtn.disabled = true;
+                sendBtn.innerHTML = '<div class="w-5 h-5 animate-spin rounded-full border-2 border-white border-t-transparent"></div>';
                 
-                // Simular resposta automática ocasionalmente
-                if (Math.random() > 0.7) {
-                    setTimeout(() => {
-                        const responses = [
-                            'Interessante! 🤔',
-                            'Concordo totalmente! 👍',
-                            'Que legal! 😄',
-                            'Entendi, obrigado por compartilhar!',
-                            'Ótimo ponto de vista! ✨'
-                        ];
-                        const randomResponse = responses[Math.floor(Math.random() * responses.length)];
-                        addMessage('ChatBot', randomResponse, false);
-                    }, 1000 + Math.random() * 2000);
+                try {
+                    const response = await fetch(`${API_CONFIG.baseURL}${API_CONFIG.endpoints.messages}`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({
+                            user: currentUser,
+                            content: message
+                        })
+                    });
+
+                    if (response.ok) {
+                        // Limpar campo de input
+                        messageInput.value = '';
+                        messageInput.style.height = 'auto';
+                        charCount.textContent = '0/500';
+                        
+                        // A mensagem aparecerá via polling, então não precisamos adicioná-la manualmente
+                    } else {
+                        console.error('Erro ao enviar mensagem:', response.status);
+                        addSystemMessage('❌ Erro ao enviar mensagem. Tente novamente.');
+                    }
+                } catch (error) {
+                    console.error('Erro de conexão:', error);
+                    addSystemMessage('❌ Erro de conexão. Verifique sua internet.');
+                } finally {
+                    // Reabilitar botão
+                    sendBtn.disabled = false;
+                    sendBtn.innerHTML = originalText;
                 }
+            }
+        }
+
+        async function sendSystemMessage(message) {
+            try {
+                await fetch(`${API_CONFIG.baseURL}${API_CONFIG.endpoints.messages}`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        user: 'Sistema',
+                        content: message
+                    })
+                });
+            } catch (error) {
+                console.error('Erro ao enviar mensagem do sistema:', error);
+            }
+        }
+
+        async function fetchMessages() {
+            if (isPolling) return; // Evitar requisições simultâneas
+            
+            isPolling = true;
+            try {
+                const response = await fetch(`${API_CONFIG.baseURL}${API_CONFIG.endpoints.messages}`);
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    const messages = data.messages || [];
+                    
+                    // Processar apenas mensagens novas
+                    const newMessages = messages.slice(lastMessageId);
+                    
+                    if (newMessages.length > 0) {
+                        newMessages.forEach((message, index) => {
+                            const isCurrentUser = message.user === currentUser;
+                            const isSystemMessage = message.user === 'Sistema';
+                            
+                            if (isSystemMessage) {
+                                addSystemMessage(message.content);
+                            } else {
+                                addMessage(message.user, message.content, isCurrentUser);
+                            }
+                        });
+                        
+                        lastMessageId = messages.length;
+                    }
+                } else {
+                    console.error('Erro ao buscar mensagens:', response.status);
+                }
+            } catch (error) {
+                console.error('Erro de conexão ao buscar mensagens:', error);
+            } finally {
+                isPolling = false;
+            }
+        }
+
+        function startPolling() {
+            // Fazer uma busca inicial
+            fetchMessages();
+            
+            // Configurar polling
+            pollingInterval = setInterval(fetchMessages, API_CONFIG.polling.interval);
+        }
+
+        function stopPolling() {
+            if (pollingInterval) {
+                clearInterval(pollingInterval);
+                pollingInterval = null;
             }
         }
 
@@ -353,6 +448,20 @@
                 }
             });
         }
+
+        // Limpar polling quando a página for fechada
+        window.addEventListener('beforeunload', function() {
+            stopPolling();
+        });
+
+        // Pausar polling quando a aba não estiver ativa (opcional, para economizar recursos)
+        document.addEventListener('visibilitychange', function() {
+            if (document.hidden) {
+                stopPolling();
+            } else if (currentUser) {
+                startPolling();
+            }
+        });
     </script>
 </body>
 </html>
